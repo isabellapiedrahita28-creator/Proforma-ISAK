@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proforma antropométrica ISAK</title>
+<meta name="claude:search" content="Proforma web de antropometría con el protocolo ISAK: se anotan las tomas de masa, talla, pliegues cutáneos, perímetros y diámetros, y la página calcula al instante sumatorias de pliegues, porcentaje de grasa con varias ecuaciones, somatotipo de Heath-Carter con somatocarta, fraccionamiento en cinco masas de Kerr e índices. Diseño sobrio de hoja clínica, con informe imprimible y exportación a CSV o JSON.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: clínico y preciso, como una historia clínica bien llevada; nada decorativo.
+IDEA: la proforma ISAK en papel (filas numeradas, columnas Toma 1/2/3/Final) que se completa sola.
+PICTURE: la somatocarta de Carter (triángulo de Reuleaux) con el punto del evaluado, viva junto a la hoja.
+COLOUR and TYPE: blanco, tinta casi negra, verde azulado clínico #0b5d63 dominante, rojo óxido solo para alertas; Source Serif 4 títulos, Source Sans 3 texto y cifras tabulares.
+LAYOUT: hoja a la izquierda, panel de resultados fijo a la derecha; debajo, informe imprimible a ancho completo.
+*/
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0e1415);--bg2:light-dark(#f3f6f6,#151d1f);--ink:light-dark(#14181b,#e3eaeb);--mute:light-dark(#5b6669,#93a1a4);
+  --line:light-dark(#d7dfe0,#2a3537);--acc:light-dark(#0b5d63,#5cc0c6);--acc2:light-dark(#e6f1f1,#14292b);--warn:light-dark(#a8361c,#ff8f73);--warnbg:light-dark(#fbeee9,#2c1915);
+  --c1:light-dark(#d9a441,#e0b45c);--c2:light-dark(#0b5d63,#4fb3b9);--c3:light-dark(#8a9396,#aab3b6);--c4:light-dark(#6b4f8a,#a58bc4);--c5:light-dark(#d98e7a,#e3a593)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Source Sans 3",system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+h1,h2,h3{font-family:"Source Serif 4",Georgia,serif;font-weight:600;line-height:1.1;margin:0}
+h1{font-size:clamp(30px,4vw,44px);text-wrap:balance}
+h2{font-size:22px;margin-bottom:12px}h3{font-size:19px;margin:0 0 10px}
+button,.btn,input,select,textarea{font:inherit;color:inherit}
+button,.btn{min-height:40px;padding:8px 14px;border:1px solid var(--line);background:var(--bg);border-radius:6px;cursor:pointer;font-size:15px;display:inline-flex;align-items:center}
+button:hover,.btn:hover{border-color:var(--acc);color:var(--acc)}
+button.pri{background:var(--acc);border-color:var(--acc);color:var(--bg)}
+button.pri:hover{color:var(--bg);filter:brightness(1.1)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+
+.cab{background:var(--acc);color:#fff;display:grid;gap:16px}
+.cab-t p{max-width:70ch;margin:8px 0 0;opacity:.9}
+.acciones{display:flex;flex-wrap:wrap;gap:8px}
+.cab button,.cab .btn{background:transparent;border-color:rgba(255,255,255,.45);color:#fff}
+.cab button:hover,.cab .btn:hover{background:rgba(255,255,255,.12);color:#fff;border-color:#fff}
+.cab button.pri{background:#fff;color:#0b5d63;border-color:#fff}
+.msg{margin:0;background:rgba(0,0,0,.22);padding:8px 12px;border-radius:6px;font-size:15px}
+
+.cuerpo{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,400px);gap:28px;align-items:start;max-width:1400px;margin:0 auto}
+.grupo{border-top:2px solid var(--ink);padding-top:12px;margin-bottom:28px}
+.campos{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px 16px}
+.campos .ancho{grid-column:span 2}
+label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute)}
+input,select,textarea{font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--ink);min-height:40px;width:100%}
+textarea{resize:vertical}
+input:focus,select:focus,textarea:focus{border-color:var(--acc);outline:2px solid var(--acc2)}
+.protocolo{font-size:14.5px;color:var(--mute);background:var(--bg2);border-left:3px solid var(--acc);padding:10px 12px;margin:16px 0 0}
+kbd{font:600 12px/1 "Source Sans 3";border:1px solid var(--line);border-radius:3px;padding:2px 5px}
+
+table{border-collapse:collapse;width:100%}
+.tomas th{font-size:13px;font-weight:600;color:var(--mute);text-align:center;padding:4px;border-bottom:1px solid var(--line)}
+.tomas th.var{text-align:left}
+.tomas td{padding:5px 4px;border-bottom:1px solid var(--line);vertical-align:middle}
+.tomas td.var{width:38%}
+.tomas .vn{font-weight:600}.tomas .u{color:var(--mute);font-size:13px}
+.tomas small{display:block;color:var(--mute);font-size:13px;line-height:1.3}
+.tomas input{text-align:right;padding:6px 8px;min-height:40px}
+.tomas td.fin{text-align:right;width:15%;white-space:nowrap}
+.tomas output{font-weight:700;font-size:17px;display:block}
+.est{display:block;font-size:12.5px;color:var(--mute);white-space:normal}
+tr.alerta td{background:var(--warnbg)}
+tr.alerta .est{color:var(--warn);font-weight:600}
+
+.col-der{position:sticky;top:12px}
+.panel{border:1px solid var(--line);border-radius:10px;padding:18px;background:var(--bg)}
+.soma{margin:0;font-family:"Source Serif 4",serif;font-size:clamp(34px,4vw,46px);line-height:1;color:var(--acc)}
+.soma i{font-style:normal;color:var(--mute);margin:0 4px;font-size:.7em}
+.soma .vacio{font-size:20px}
+.mini{font-size:13.5px;color:var(--mute);margin:6px 0 0}
+.fig{position:relative;min-height:330px;margin:10px 0}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+#somatocarta .rej{stroke:var(--line);stroke-width:1}
+#somatocarta .contorno{fill:var(--acc2);stroke:var(--acc);stroke-width:1.6}
+#somatocarta .eje{stroke:var(--acc);stroke-width:1;stroke-dasharray:4 4;opacity:.7}
+#somatocarta .et{font:600 12px "Source Sans 3";fill:var(--acc);letter-spacing:.02em}
+#somatocarta .tick{font:12px "Source Sans 3";fill:var(--mute)}
+#somatocarta .ref{fill:var(--c3);stroke:var(--bg);stroke-width:1}
+#somatocarta .refet{font:12px "Source Sans 3";fill:var(--mute)}
+#somatocarta .suj{fill:var(--warn);stroke:var(--bg);stroke-width:2}
+#somatocarta .halo{fill:var(--warn);opacity:.2}
+@media (prefers-reduced-motion:no-preference){#somatocarta .halo{animation:latido 2.4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}}
+@keyframes latido{50%{transform:scale(1.6);opacity:0}}
+.refsel{margin-bottom:14px}
+.kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:6px 0 18px}
+.kpi div{background:var(--bg);padding:10px}
+.kpi span{display:block;font-size:13px;color:var(--mute)}
+.kpi strong{font-size:22px;white-space:nowrap}
+.kpi em{font-style:normal;font-size:13px;color:var(--mute);margin-left:3px;font-weight:400}
+.kpi small{display:block;font-size:12.5px;color:var(--mute)}
+.h-kerr{font-size:19px}
+.barra{display:flex;height:18px;border-radius:4px;overflow:hidden;background:var(--bg2)}
+.ley{list-style:none;padding:0;margin:10px 0 0;font-size:14px;display:grid;gap:3px}
+.ley i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
+.ley b{margin-left:4px}
+.aviso{background:var(--warnbg);color:var(--warn);border-radius:6px;padding:10px 12px;font-size:14.5px;margin:12px 0}
+.aviso ul{margin:6px 0 0;padding-left:18px}
+.vacio{color:var(--mute)}
+
+.inf{background:var(--bg2);border-top:1px solid var(--line)}
+.inf>*{max-width:1400px;margin-inline:auto}
+.inf-cab{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px;margin-bottom:12px}
+.inf-cab h2{font-size:clamp(26px,3vw,36px);margin:0}
+.inf-cab .refsel{margin:0;min-width:260px}
+.cab-inf{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px 18px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:14px;margin-bottom:20px}
+.cab-inf span{display:block;font-size:13px;color:var(--mute)}
+#informe h3{margin-top:28px;padding-top:10px;border-top:2px solid var(--ink)}
+table.res{background:var(--bg);font-size:15px;border:1px solid var(--line)}
+.res th{text-align:left;font-size:13px;color:var(--mute);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line);background:var(--bg2)}
+.res td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+.res td.n{text-align:right;white-space:nowrap;font-weight:600}
+.res td:last-child:not(.n){font-size:14px}
+.res tr.sel td{background:var(--acc2)}
+.res tfoot td{border-top:2px solid var(--line)}
+.res .z.fuera{color:var(--warn)}
+.ref-c{display:block;color:var(--mute);font-size:13px;font-weight:400}
+.nota{font-size:14.5px;color:var(--mute);max-width:90ch}
+.anexo{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;align-items:start}
+.mini-t{font-size:14px}
+.bib{margin-top:28px;font-size:14px}
+.bib summary{cursor:pointer;font-weight:600;min-height:40px;display:flex;align-items:center}
+.bib li{margin-bottom:6px}
+.pie{font-size:13.5px;color:var(--mute);margin-top:18px}
+
+@media (max-width:980px){.cuerpo{grid-template-columns:minmax(0,1fr)}.col-der{position:static;order:-1}}
+@media (max-width:600px){
+  .campos .ancho{grid-column:auto}
+  .tomas thead{display:none}
+  .tomas tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.1fr);gap:4px;padding:8px 0;border-bottom:1px solid var(--line)}
+  .tomas td{border:0;padding:0 2px}
+  .tomas td.var{grid-column:1/-1;width:auto}
+  .tomas td.fin{width:auto}
+  .kpi{grid-template-columns:repeat(2,minmax(0,1fr))}
+  table.res{font-size:13px}
+  .stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td.n{text-align:start;white-space:normal}.stack td{display:flow-root;border:0;padding:3px 8px;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute);font-weight:400}.stack td:empty{display:none}
+}
+
+@media print{
+  @page{size:A4;margin:12mm}
+  body{font-size:11pt;background:#fff;color:#000}
+  :root{color-scheme:light}
+  .cab .acciones,.msg,.col-izq,.refsel,.bib summary::marker,.cab-t p{display:none!important}
+  .cab{background:#fff;color:#000;padding:0 0 6mm;border-bottom:2px solid #000}
+  .cuerpo{display:block;padding:4mm 0}
+  .col-der{position:static}
+  .panel{border:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:0 8mm}
+  .panel h2,.panel .soma,.panel #rs-cat{grid-column:1}
+  .fig{min-height:80mm;grid-column:2;grid-row:1/6}
+  .inf{background:#fff;padding:0;border:0}
+  .bib{display:block}.bib[open] ol,.bib ol{display:block}
+  #informe h3{break-after:avoid}
+  table.res{break-inside:auto}tr{break-inside:avoid}
+  .res tr.sel td{background:#eef5f5!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .barra span,.ley i{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+
+</style>
+</head>
+<body>
+<header class="band cab">
+  <div class="cab-t">
+    <h1>Proforma antropométrica ISAK</h1>
+    <p>Anote las tomas de cada sitio; el valor final, los controles de calidad y los resultados se calculan mientras escribe. Cada fórmula muestra su referencia.</p>
+  </div>
+  <div class="acciones">
+    <button type="button" id="b-ejemplo">Cargar ejemplo</button>
+    <button type="button" id="b-nuevo">Nueva evaluación</button>
+    <label class="btn">Abrir .json<input type="file" id="f-abrir" accept=".json,application/json" hidden></label>
+    <button type="button" id="b-json">Guardar .json</button>
+    <button type="button" id="b-csv">Exportar CSV</button>
+    <button type="button" id="b-copiar">Copiar CSV</button>
+    <button type="button" id="b-imprimir" class="pri">Imprimir / PDF</button>
+  </div>
+  <p id="msg" class="msg" role="status" hidden></p>
+</header>
+
+<form id="datos" class="band cuerpo" autocomplete="off">
+  <div class="col-izq">
+    <section class="grupo" id="g-sujeto">
+      <h2>Datos del evaluado</h2>
+      <div class="campos">
+        <label class="ancho">Nombre<input id="nombre"></label>
+        <label>Documento / ID<input id="documento"></label>
+        <label>Sexo<select id="sexo"><option value="">—</option><option value="M">Masculino</option><option value="F">Femenino</option></select></label>
+        <label>Fecha de nacimiento<input type="date" id="nacimiento"></label>
+        <label>Fecha de evaluación<input type="date" id="fecha"></label>
+        <label>Edad (años)<input id="edad" inputmode="decimal" title="Se calcula con las fechas; escriba un valor solo si no las tiene"></label>
+        <label>Deporte<input id="deporte"></label>
+        <label>Posición / categoría<input id="posicion"></label>
+        <label>Antropometrista<input id="evaluador"></label>
+        <label>Etnia (ecuación de Lee)<select id="etnia"><option value="">Blanca / hispana</option><option value="asiatica">Asiática</option><option value="afro">Afrodescendiente</option></select></label>
+        <label>Ecuación de % grasa principal<select id="ecuacion"><option value="dw">Durnin &amp; Womersley (1974)</option><option value="withers">Withers et al. (1987), ♂</option><option value="faulkner">Faulkner (1968)</option><option value="reilly">Reilly et al. (2009), ♂ fútbol</option></select></label>
+        <label>Densidad → % grasa<select id="conversion"><option value="siri">Siri (1961)</option><option value="brozek">Brozek (1963)</option></select></label>
+      </div>
+      <p class="protocolo"><b>Protocolo ISAK:</b> dos tomas por sitio, no consecutivas. Si difieren más de 5 % (pliegues) o 1 % (resto de variables), se toma una tercera. Valor final: media de dos tomas o mediana de tres. Lado derecho del cuerpo. <kbd>Enter</kbd> avanza a la siguiente casilla.</p>
+    </section>
+    <div id="proforma"></div>
+    <section class="grupo">
+      <h3>Observaciones</h3>
+      <textarea id="notas" rows="3" placeholder="Condiciones de la medición, equipo, hora, hidratación, ciclo menstrual…"></textarea>
+    </section>
+  </div>
+
+  <aside class="col-der" aria-label="Resumen de resultados">
+    <div class="panel">
+      <h2>Somatotipo</h2>
+      <p class="soma" id="rs-soma"></p>
+      <p class="mini" id="rs-cat"></p>
+      <div class="fig"><svg id="somatocarta" role="img" aria-label="Somatocarta de Carter y Heath con el punto del evaluado"></svg></div>
+      <label class="refsel">Referencias en la somatocarta
+        <select id="referencia"><option value="">Ninguna</option><option value="futref">Futbolistas de élite por posición (FUTREF)</option><option value="ausM">Deportistas australianos, hombres</option><option value="ausF">Deportistas australianas, mujeres</option></select>
+      </label>
+      <div class="kpi" id="rs-kpi"></div>
+      <h2 class="h-kerr">Cinco masas (Kerr)</h2>
+      <div id="rs-kerr"></div>
+      <div id="rs-avisos"></div>
+    </div>
+  </aside>
+</form>
+
+<section class="band inf" id="sec-informe">
+  <div class="inf-cab">
+    <h2>Informe antropométrico</h2>
+    <label class="refsel">Grupo de referencia FUTREF<select id="refpos"></select></label>
+  </div>
+  <div id="informe"></div>
+
+  <details class="bib">
+    <summary>Referencias bibliográficas</summary>
+    <ol>
+      <li>Carter JEL, Heath BH. <i>Somatotyping: Development and Applications</i>. Cambridge University Press; 1990 (fórmulas p. 374; recogidas en el material teórico ISAK nivel 1, 2024).</li>
+      <li>International Society for the Advancement of Kinanthropometry. <i>International Standards for Anthropometric Assessment</i>. ISAK; 2001. Material teórico ISAK nivel 1, 2024.</li>
+      <li>Holway F, Campa F, Petri C, et al. Kinanthropometry and anatomical body composition of elite soccer players in Argentina: the FUTREF project. <i>Int J Kinanthropometry</i>. 2024;4(1):62–71. doi:10.34256/ijk2418</li>
+      <li>Ross WD, Kerr DA. Fraccionamiento de la masa corporal: un nuevo método para utilizar en nutrición, clínica y medicina deportiva. <i>Apunts. Medicina de l'Esport</i>. 1993. Kerr DA. <i>An anthropometric method for fractionation of skin, adipose, bone, muscle and residual tissue masses in males and females age 6 to 77 years</i> [tesis]. Simon Fraser University; 1988.</li>
+      <li>Durnin JVGA, Womersley J. Body fat assessed from total body density and its estimation from skinfold thickness. <i>Br J Nutr</i>. 1974;32:77–97.</li>
+      <li>Withers RT, Craig NP, Bourdon PC, Norton KI. Relative body fat and anthropometric prediction of body density of male athletes. <i>Eur J Appl Physiol</i>. 1987;56:191–200.</li>
+      <li>Faulkner JA. Physiology of swimming and diving. En: Falls H, ed. <i>Exercise Physiology</i>. Academic Press; 1968.</li>
+      <li>Reilly T, George K, Marfell-Jones M, et al. How well do skinfold equations predict percent body fat in elite soccer players? <i>Int J Sports Med</i>. 2009;30:607–613.</li>
+      <li>Siri WE. Body composition from fluid spaces and density. En: Brozek J, Henschel A, eds. <i>Techniques for Measuring Body Composition</i>. NAS; 1961. Brozek J, et al. <i>Ann N Y Acad Sci</i>. 1963;110:113–140.</li>
+      <li>Martin AD, Spenst LF, Drinkwater DT, Clarys JP. Anthropometric estimation of muscle mass in men. <i>Med Sci Sports Exerc</i>. 1990;22:729–733.</li>
+      <li>Lee RC, Wang Z, Heo M, et al. Total-body skeletal muscle mass: development and cross-validation of anthropometric prediction models. <i>Am J Clin Nutr</i>. 2000;72:796–803.</li>
+      <li>De Rose EH, Guimarães ACA. A model for optimization of somatotype in young athletes. En: Ostyn M, et al., eds. <i>Kinanthropometry II</i>. University Park Press; 1980. Rocha MSL. Peso ósseo do brasileiro de ambos os sexos de 17 a 25 anos. <i>Arq Anat Antropol</i>. 1975. Würch A. La femme et le sport. <i>Médecine Sportive Française</i>. 1974.</li>
+      <li>DuBois D, DuBois EF. A formula to estimate the approximate surface area if height and weight be known. <i>Arch Intern Med</i>. 1916;17:863–871.</li>
+      <li>Ashwell M, Gibson S. Waist-to-height ratio as an indicator of early health risk. <i>BMJ Open</i>. 2016;6:e010159.</li>
+      <li>Somatotipos medios de deportistas australianos: Withers et al. (1986, 1987), en Norton K, Olds T. <i>Antropométrica</i>. 2004; reproducidos en el material teórico ISAK nivel 1.</li>
+    </ol>
+  </details>
+  <p class="pie">Herramienta de apoyo para antropometristas acreditados. Los resultados dependen de la técnica ISAK y de la población de validación de cada ecuación; no sustituyen el juicio clínico.</p>
+</section>
+
+<script>
+/* =========================================================================
+   Proforma antropométrica ISAK — motor de cálculo
+   Todas las funciones son puras: reciben valores finales (media/mediana de
+   las tomas) y devuelven resultados o null si faltan datos.
+   Unidades: masa kg; talla, perímetros y diámetros cm; pliegues mm; edad años.
+   ========================================================================= */
+(function (global) {
+  'use strict';
+
+  const ok = (...v) => v.every(x => typeof x === 'number' && isFinite(x) && x > 0);
+  const PI = Math.PI;
+
+  /* ---------- Protocolo ISAK: valor final de 2–3 tomas ------------------- */
+  // Tolerancia: 5 % pliegues, 1 % resto. Con 2 tomas → media; con 3 → mediana.
+  function valorFinal(tomas, tipo) {
+    const t = tomas.filter(x => typeof x === 'number' && isFinite(x));
+    const tol = tipo === 'pliegue' ? 0.05 : 0.01;
+    if (t.length === 0) return { valor: null, estado: 'vacio' };
+    if (t.length === 1) return { valor: t[0], estado: 'falta2', tol };
+    const [a, b] = t;
+    const dif = Math.abs(a - b) / Math.min(a, b);
+    if (t.length === 2) {
+      return { valor: (a + b) / 2, estado: dif > tol ? 'falta3' : 'ok', dif, tol };
+    }
+    const s = [...t].sort((x, y) => x - y);
+    return { valor: s[1], estado: 'ok3', dif, tol };
+  }
+
+  /* ---------- Índices básicos ------------------------------------------- */
+  function imc(masa, talla) {
+    if (!ok(masa, talla)) return null;
+    return masa / Math.pow(talla / 100, 2);
+  }
+  function clasificaIMC(v) { // OMS / tabla del material ISAK 1
+    if (v == null) return '';
+    if (v < 18.5) return 'Bajo peso';
+    if (v < 25) return 'Normal';
+    if (v < 30) return 'Sobrepeso';
+    if (v < 35) return 'Obesidad clase I';
+    if (v < 40) return 'Obesidad clase II';
+    return 'Obesidad clase III';
+  }
+  const ratio = (a, b) => ok(a, b) ? a / b : null;
+
+  /* ---------- Sumatorias de pliegues ------------------------------------ */
+  function suma(p, claves) {
+    const v = claves.map(k => p[k]);
+    return ok(...v) ? v.reduce((s, x) => s + x, 0) : null;
+  }
+  const S6 = ['triceps', 'subescapular', 'supraespinal', 'abdominal', 'muslo', 'pantorrilla'];
+  const S8 = ['triceps', 'subescapular', 'biceps', 'crestaIliaca', 'supraespinal', 'abdominal', 'muslo', 'pantorrilla'];
+
+  /* ---------- Densidad corporal → % grasa ------------------------------- */
+  const siri = d => (4.95 / d - 4.50) * 100;     // Siri 1961
+  const brozek = d => (4.57 / d - 4.142) * 100;  // Brozek et al. 1963
+
+  // Durnin & Womersley 1974: D = c − m·log10(Σ4: bíceps, tríceps, subescapular, cresta ilíaca)
+  const DW = {
+    M: [[17, 19, 1.1620, 0.0630], [20, 29, 1.1631, 0.0632], [30, 39, 1.1422, 0.0544], [40, 49, 1.1620, 0.0700], [50, 200, 1.1715, 0.0779]],
+    F: [[17, 19, 1.1549, 0.0678], [20, 29, 1.1599, 0.0717], [30, 39, 1.1423, 0.0632], [40, 49, 1.1333, 0.0612], [50, 200, 1.1339, 0.0645]]
+  };
+  function durninWomersley(p, sexo, edad) {
+    const s = suma(p, ['biceps', 'triceps', 'subescapular', 'crestaIliaca']);
+    if (s == null || !sexo || !ok(edad)) return null;
+    const tabla = DW[sexo];
+    let fila = tabla.find(r => edad >= r[0] && edad <= r[1] + 0.999);
+    let aviso = '';
+    if (!fila) { fila = tabla[0]; aviso = 'Edad < 17 años: se aplicó la banda 17–19 (fuera del rango de validación).'; }
+    return { D: fila[2] - fila[3] * Math.log10(s), suma: s, aviso, banda: `${fila[0]}–${fila[1] > 100 ? '+' : fila[1]}` };
+  }
+  // Withers et al. 1987 (varones deportistas): D = 1.0988 − 0.0004·Σ7
+  function withers(p, sexo) {
+    if (sexo !== 'M') return null;
+    const s = suma(p, ['triceps', 'subescapular', 'biceps', 'supraespinal', 'abdominal', 'muslo', 'pantorrilla']);
+    return s == null ? null : { D: 1.0988 - 0.0004 * s, suma: s };
+  }
+  // Faulkner 1968 (modificación de Yuhasz): %G = 0.153·Σ4 + 5.783
+  function faulkner(p) {
+    const s = suma(p, ['triceps', 'subescapular', 'supraespinal', 'abdominal']);
+    return s == null ? null : { G: 0.153 * s + 5.783, suma: s };
+  }
+  // Reilly et al. 2009 (futbolistas varones de élite)
+  function reilly(p, sexo) {
+    if (sexo !== 'M' || !ok(p.muslo, p.abdominal, p.triceps, p.pantorrilla)) return null;
+    return { G: 5.174 + 0.124 * p.muslo + 0.147 * p.abdominal + 0.196 * p.triceps + 0.130 * p.pantorrilla };
+  }
+
+  function porcentajesGrasa(p, sexo, edad, conversion) {
+    const conv = conversion === 'brozek' ? brozek : siri;
+    const out = [];
+    const dw = durninWomersley(p, sexo, edad);
+    out.push({ id: 'dw', nombre: 'Durnin & Womersley (1974)', sitios: 'Σ4: bíceps, tríceps, subescapular, cresta ilíaca', poblacion: 'Adultos 17–72 años, ecuaciones por sexo y edad',
+      D: dw && dw.D, G: dw && conv(dw.D), nota: dw ? (`Banda de edad ${dw.banda}. ` + dw.aviso) : '' });
+    const w = withers(p, sexo);
+    out.push({ id: 'withers', nombre: 'Withers et al. (1987)', sitios: 'Σ7: tríceps, subescapular, bíceps, supraespinal, abdominal, muslo frontal, pantorrilla medial', poblacion: 'Varones deportistas australianos',
+      D: w && w.D, G: w && conv(w.D), nota: sexo === 'F' ? 'Solo validada en varones.' : '' });
+    const f = faulkner(p);
+    out.push({ id: 'faulkner', nombre: 'Faulkner (1968)', sitios: 'Σ4: tríceps, subescapular, supraespinal, abdominal', poblacion: 'Nadadores; uso extendido en deportistas',
+      D: null, G: f && f.G, nota: 'Ecuación directa de % grasa (sin densidad).' });
+    const r = reilly(p, sexo);
+    out.push({ id: 'reilly', nombre: 'Reilly et al. (2009)', sitios: 'Muslo frontal, abdominal, tríceps, pantorrilla medial', poblacion: 'Futbolistas varones de élite (validada contra DXA)',
+      D: null, G: r && r.G, nota: sexo === 'F' ? 'Solo validada en varones.' : 'Usada en el proyecto FUTREF (Holway et al., 2024).' });
+    return out;
+  }
+
+  function clasificaGrasa(g, sexo) { // Tabla 4, material teórico ISAK 1
+    if (g == null || !sexo) return '';
+    const c = sexo === 'M' ? [5, 15, 25] : [8, 23, 32];
+    if (g <= c[0]) return 'Peso mínimo';
+    if (g <= c[1]) return 'Debajo del promedio';
+    if (g <= c[2]) return 'Sobre el promedio';
+    return 'En riesgo';
+  }
+
+  /* ---------- Somatotipo antropométrico de Heath-Carter (1990) --------- */
+  function somatotipo(d) {
+    const r = { endo: null, meso: null, ecto: null, X: null, Y: null, IPR: null, faltan: [] };
+    // Endomorfia
+    if (ok(d.triceps, d.subescapular, d.supraespinal, d.talla)) {
+      const X = (d.triceps + d.subescapular + d.supraespinal) * (170.18 / d.talla);
+      r.sum3 = d.triceps + d.subescapular + d.supraespinal;
+      r.sum3corr = X;
+      r.endo = -0.7182 + 0.1451 * X - 0.00068 * X * X + 0.0000014 * X * X * X;
+    } else r.faltan.push('endomorfia');
+    // Mesomorfia
+    if (ok(d.humero, d.femur, d.brazoFlex, d.triceps, d.pantorrillaP, d.pantorrilla, d.talla)) {
+      const brazoC = d.brazoFlex - d.triceps / 10;
+      const pantC = d.pantorrillaP - d.pantorrilla / 10;
+      r.brazoFlexCorr = brazoC; r.pantCorrHC = pantC;
+      r.meso = 0.858 * d.humero + 0.601 * d.femur + 0.188 * brazoC + 0.161 * pantC - 0.131 * d.talla + 4.5;
+    } else r.faltan.push('mesomorfia');
+    // Ectomorfia
+    if (ok(d.talla, d.masa)) {
+      const ipr = d.talla / Math.cbrt(d.masa);
+      r.IPR = ipr;
+      if (ipr >= 40.75) r.ecto = 0.732 * ipr - 28.58;
+      else if (ipr > 38.25) r.ecto = 0.463 * ipr - 17.63;
+      else r.ecto = 0.1;
+    } else r.faltan.push('ectomorfia');
+    // Ninguno de los componentes puede ser < 0.1 (Carter & Heath, 1990)
+    ['endo', 'meso', 'ecto'].forEach(k => { if (r[k] != null && r[k] < 0.1) r[k] = 0.1; });
+    if (r.endo != null && r.meso != null && r.ecto != null) {
+      r.X = r.ecto - r.endo;
+      r.Y = 2 * r.meso - (r.endo + r.ecto);
+      r.categoria = categoriaSomatotipo(r.endo, r.meso, r.ecto);
+    }
+    return r;
+  }
+
+  // 13 categorías de la somatocarta (Carter & Heath, 1990; tabla del material ISAK 1)
+  function categoriaSomatotipo(en, me, ec) {
+    const v = [en, me, ec];
+    if (Math.max(...v) - Math.min(...v) <= 1) return 'Central';
+    const n = ['endo', 'meso', 'ecto'];
+    const orden = [0, 1, 2].sort((a, b) => v[b] - v[a]);
+    const [a, b, c] = orden;
+    if (v[a] - v[b] <= 0.5) { // dos componentes iguales, el tercero menor
+      const par = [n[a], n[b]].sort().join('-');
+      return { 'endo-meso': 'Endomorfo-mesomorfo', 'ecto-meso': 'Ectomorfo-mesomorfo', 'ecto-endo': 'Ectomorfo-endomorfo' }[par];
+    }
+    const dom = { endo: 'Endo', meso: 'Meso', ecto: 'Ecto' }[n[a]];
+    if (v[b] - v[c] <= 0.5) return { endo: 'Endomórfico', meso: 'Mesomórfico', ecto: 'Ectomórfico' }[n[a]] + ' balanceado';
+    const seg = { endo: 'endomórfico', meso: 'mesomórfico', ecto: 'ectomórfico' }[n[b]];
+    return `${dom}-${seg}`;
+  }
+
+  // Distancia de dispersión del somatotipo (SDD), Ross & Wilson 1973 / Carter & Heath 1990
+  function sdd(x1, y1, x2, y2) { return Math.sqrt(3 * (x1 - x2) ** 2 + (y1 - y2) ** 2); }
+  // Distancia actitudinal del somatotipo (SAD)
+  function sad(a, b) { return Math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2); }
+
+  /* ---------- Perímetros corregidos ------------------------------------- */
+  const corr = (per, pl) => ok(per, pl) ? per - PI * pl / 10 : null;
+  function perimetrosCorregidos(d) {
+    return {
+      brazo: corr(d.brazoRel, d.triceps),
+      muslo: corr(d.musloMedio, d.muslo),
+      pantorrilla: corr(d.pantorrillaP, d.pantorrilla),
+      torax: corr(d.torax, d.subescapular),
+      cintura: corr(d.cintura, d.abdominal)
+    };
+  }
+
+  /* ---------- Fraccionamiento en 5 masas (Kerr, 1988; Ross & Kerr, 1993) */
+  function kerr(d, sexo, edad) {
+    const res = { faltan: [] };
+    if (!ok(d.masa, d.talla)) { res.faltan.push('masa y talla'); return res; }
+    const k = 170.18 / d.talla;
+    const pc = perimetrosCorregidos(d);
+    // Piel: superficie corporal (DuBois & DuBois, 1916) × grosor × densidad 1.05
+    const cte = ok(edad) && edad < 12 ? 70.691 : 71.84;
+    const sc = cte * Math.pow(d.masa, 0.425) * Math.pow(d.talla, 0.725) / 10000;
+    const grosor = sexo === 'F' ? 1.96 : 2.07;
+    res.superficie = sc;
+    res.piel = sc * grosor * 1.05;
+    // Adiposa
+    const s6 = suma(d, S6);
+    if (s6 != null) {
+      const z = (s6 * k - 116.41) / 34.79;
+      res.adiposa = (z * 5.85 + 25.6) / Math.pow(k, 3); res.zAdiposa = z;
+    } else res.faltan.push('masa adiposa (Σ6 pliegues)');
+    // Muscular
+    if (ok(pc.brazo, d.antebrazo, pc.muslo, pc.pantorrilla, pc.torax)) {
+      const s = pc.brazo + d.antebrazo + pc.muslo + pc.pantorrilla + pc.torax;
+      const z = (s * k - 207.21) / 13.74;
+      res.muscular = (z * 5.4 + 24.5) / Math.pow(k, 3); res.zMuscular = z;
+    } else res.faltan.push('masa muscular (perímetros de brazo relajado, antebrazo, muslo medio, pantorrilla, tórax y sus pliegues)');
+    // Residual (normalizada por talla sentado)
+    if (ok(d.toraxT, d.toraxAP, pc.cintura, d.tallaSentado)) {
+      const ks = 89.92 / d.tallaSentado;
+      const z = ((d.toraxT + d.toraxAP + pc.cintura) * ks - 109.35) / 7.08;
+      res.residual = (z * 1.24 + 6.10) / Math.pow(ks, 3); res.zResidual = z;
+    } else res.faltan.push('masa residual (tórax transverso y AP, cintura, pliegue abdominal, talla sentado)');
+    // Ósea = cabeza + cuerpo
+    if (ok(d.cabeza, d.biacromial, d.biiliocrestal, d.humero, d.femur)) {
+      const zc = (d.cabeza - 56.0) / 1.44;
+      const cabeza = zc * 0.18 + 1.20;
+      const s = d.biacromial + d.biiliocrestal + 2 * d.humero + 2 * d.femur;
+      const z = (s * k - 98.88) / 5.33;
+      const cuerpo = (z * 1.34 + 6.70) / Math.pow(k, 3);
+      res.oseaCabeza = cabeza; res.oseaCuerpo = cuerpo; res.osea = cabeza + cuerpo; res.zOsea = z;
+    } else res.faltan.push('masa ósea (perímetro de cabeza, biacromial, biiliocrestal, húmero, fémur)');
+    if (res.faltan.length === 0) {
+      res.estimada = res.piel + res.adiposa + res.muscular + res.residual + res.osea;
+      res.diferencia = res.estimada - d.masa;
+      res.difPct = res.diferencia / d.masa * 100;
+      res.indiceMO = res.muscular / res.osea;
+      res.indiceAM = res.adiposa / res.muscular;
+    }
+    return res;
+  }
+
+  /* ---------- Fraccionamiento en 4 componentes (De Rose & Guimarães, 1980) */
+  // Grasa: % de la ecuación elegida; Ósea: Von Döbeln mod. Rocha (1975);
+  // Residual: Würch (1974) 24.1 % ♂ / 20.9 % ♀; Muscular: por diferencia.
+  function cuatroComponentes(d, sexo, pctGrasa) {
+    if (!ok(d.masa, d.talla, d.biestiloideo, d.femur) || pctGrasa == null || !sexo) return null;
+    const grasa = d.masa * pctGrasa / 100;
+    const osea = 3.02 * Math.pow(Math.pow(d.talla / 100, 2) * (d.biestiloideo / 100) * (d.femur / 100) * 400, 0.712);
+    const residual = d.masa * (sexo === 'M' ? 0.241 : 0.209);
+    const muscular = d.masa - grasa - osea - residual;
+    return { grasa, osea, residual, muscular };
+  }
+
+  /* ---------- Masa muscular por ecuaciones ------------------------------ */
+  // Martin et al. 1990 (varones, cadáveres de Bruselas): g → kg
+  function martin(d, sexo) {
+    const pc = perimetrosCorregidos(d);
+    if (sexo !== 'M' || !ok(d.talla, pc.muslo, d.antebrazo, pc.pantorrilla)) return null;
+    return (d.talla * (0.0553 * pc.muslo ** 2 + 0.0987 * d.antebrazo ** 2 + 0.0331 * pc.pantorrilla ** 2) - 2445) / 1000;
+  }
+  // Lee et al. 2000 (masa muscular esquelética, validada contra RM)
+  function lee(d, sexo, edad, etnia) {
+    const pc = perimetrosCorregidos(d);
+    if (!sexo || !ok(d.talla, pc.brazo, pc.muslo, pc.pantorrilla, edad)) return null;
+    const raza = { asiatica: -2.0, afro: 1.1 }[etnia] || 0;
+    return (d.talla / 100) * (0.00744 * pc.brazo ** 2 + 0.00088 * pc.muslo ** 2 + 0.00441 * pc.pantorrilla ** 2)
+      + 2.4 * (sexo === 'M' ? 1 : 0) - 0.048 * edad + raza + 7.8;
+  }
+
+  global.ISAK = {
+    valorFinal, imc, clasificaIMC, ratio, suma, S6, S8, siri, brozek,
+    porcentajesGrasa, clasificaGrasa, somatotipo, categoriaSomatotipo, sdd, sad,
+    perimetrosCorregidos, kerr, cuatroComponentes, martin, lee
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+/* Proforma antropométrica ISAK — interfaz */
+{
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nf = {};
+const fmt = (v, d = 1) => (v == null || !isFinite(v)) ? '—' : (nf[d] ||= new Intl.NumberFormat('es-CO', { minimumFractionDigits: d, maximumFractionDigits: d })).format(v);
+const num = s => { if (s == null) return null; const t = String(s).trim().replace(',', '.'); if (t === '') return null; const n = Number(t); return isFinite(n) ? n : null; };
+
+/* ---------- Variables de la proforma (perfil ISAK) ---------------------- */
+const GRUPOS = [
+  { id: 'basicas', titulo: 'Medidas básicas', vars: [
+    ['masa', 'Masa corporal', 'kg', 'otro', 'Ropa mínima, centro de la báscula; precisión 0,1 kg'],
+    ['talla', 'Talla (estatura en extensión máxima)', 'cm', 'otro', 'Plano de Frankfort, tracción cervical e inspiración profunda'],
+    ['tallaSentado', 'Talla sentado', 'cm', 'otro', 'Vértex–superficie del cajón; requerida para la masa residual de Kerr'],
+    ['envergadura', 'Envergadura', 'cm', 'otro', 'Opcional']
+  ]},
+  { id: 'pliegues', titulo: 'Pliegues cutáneos', tipo: 'pliegue', vars: [
+    ['triceps', 'Tríceps', 'mm', 'pliegue', 'Sitio tríceps, en la línea acromial-radial media, cara posterior'],
+    ['subescapular', 'Subescapular', 'mm', 'pliegue', '2 cm desde el ángulo inferior de la escápula, oblicuo 45°'],
+    ['biceps', 'Bíceps', 'mm', 'pliegue', 'Línea acromial-radial media, cara anterior'],
+    ['crestaIliaca', 'Cresta ilíaca', 'mm', 'pliegue', 'Inmediatamente superior a la cresta, línea ilio-axilar'],
+    ['supraespinal', 'Supraespinal', 'mm', 'pliegue', 'Intersección línea ilioespinal–borde axilar anterior; oblicuo'],
+    ['abdominal', 'Abdominal', 'mm', 'pliegue', '5 cm a la izquierda del onfalion, vertical'],
+    ['muslo', 'Muslo frontal', 'mm', 'pliegue', 'Punto medio entre pliegue inguinal y borde superior de la rótula'],
+    ['pantorrilla', 'Pantorrilla medial', 'mm', 'pliegue', 'Cara medial, a nivel del perímetro máximo']
+  ]},
+  { id: 'perimetros', titulo: 'Perímetros', vars: [
+    ['cabeza', 'Cabeza', 'cm', 'otro', 'Inmediatamente superior a la glabela; requerido para masa ósea de Kerr'],
+    ['brazoRel', 'Brazo relajado', 'cm', 'otro', 'Nivel acromial-radial medio'],
+    ['brazoFlex', 'Brazo flexionado y contraído', 'cm', 'otro', 'Perímetro máximo con el bíceps en contracción'],
+    ['antebrazo', 'Antebrazo', 'cm', 'otro', 'Perímetro máximo, distal al epicóndilo'],
+    ['torax', 'Tórax mesoesternal', 'cm', 'otro', 'Nivel mesoesternal, final de espiración normal'],
+    ['cintura', 'Cintura (mínima)', 'cm', 'otro', 'Punto más estrecho entre la 10.ª costilla y la cresta ilíaca'],
+    ['cadera', 'Cadera (glúteo máximo)', 'cm', 'otro', 'Máxima protuberancia posterior de los glúteos'],
+    ['musloSup', 'Muslo (1 cm del pliegue glúteo)', 'cm', 'otro', 'Usado en el perímetro de muslo corregido de FUTREF'],
+    ['musloMedio', 'Muslo medio', 'cm', 'otro', 'Punto medio trocantéreo-tibial lateral; usado por Kerr, Martin y Lee'],
+    ['pantorrillaP', 'Pantorrilla (máxima)', 'cm', 'otro', 'Perímetro máximo de la pierna']
+  ]},
+  { id: 'diametros', titulo: 'Diámetros', vars: [
+    ['biacromial', 'Biacromial', 'cm', 'otro', 'Entre los puntos acromiales más laterales'],
+    ['toraxT', 'Tórax transverso', 'cm', 'otro', 'Nivel mesoesternal, horizontal'],
+    ['toraxAP', 'Tórax anteroposterior', 'cm', 'otro', 'Nivel mesoesternal, sagital'],
+    ['biiliocrestal', 'Biiliocrestal', 'cm', 'otro', 'Entre los puntos más laterales de las crestas ilíacas'],
+    ['humero', 'Húmero (biepicondilar)', 'cm', 'otro', 'Codo a 90°, ramas del calibre a 45° hacia abajo'],
+    ['biestiloideo', 'Muñeca (biestiloideo)', 'cm', 'otro', 'Apófisis estiloides de radio y cúbito; masa ósea de Rocha'],
+    ['femur', 'Fémur (biepicondilar)', 'cm', 'otro', 'Sujeto sentado, rodilla a 90°']
+  ]}
+];
+const TODAS = GRUPOS.flatMap(g => g.vars.map(v => ({ id: v[0], nombre: v[1], u: v[2], tipo: v[3], ayuda: v[4], grupo: g.id })));
+const CAMPOS = ['nombre', 'documento', 'sexo', 'nacimiento', 'fecha', 'edad', 'deporte', 'posicion', 'evaluador', 'etnia', 'ecuacion', 'conversion', 'referencia', 'notas'];
+
+/* ---------- Referencias FUTREF (Holway et al., 2024, Tablas 2–4) -------- */
+const POS = ['Portero', 'Defensa central', 'Lateral', 'Mediocampista defensivo', 'Mediocampista lateral', 'Mediocampista ofensivo', 'Delantero', 'Total (n = 752)'];
+const FUT = {
+  masa: ['Masa corporal (kg)', [[83.7, 5.9], [80.8, 5.1], [73.5, 5.7], [75.7, 5.0], [74.3, 5.7], [71.6, 7.8], [78.4, 7.2], [77.1, 7.0]]],
+  talla: ['Talla (cm)', [[185.4, 4.4], [182.8, 4.6], [175.4, 4.6], [177.7, 5.6], [176.5, 4.9], [173.2, 7.3], [178.7, 6.0], [178.7, 6.3]]],
+  imc: ['IMC (kg/m²)', [[24.3, 1.3], [24.2, 1.2], [23.9, 1.3], [23.9, 1.1], [23.9, 1.5], [23.8, 1.7], [24.5, 1.5], [24.1, 1.4]]],
+  s6: ['Σ6 pliegues (mm)', [[58.5, 14.7], [52.6, 14.8], [46.9, 12.0], [47.3, 9.8], [49.3, 11.9], [49.5, 14.3], [52.2, 16.7], [50.9, 14.2]]],
+  reilly: ['% grasa, Reilly', [[11.3, 1.7], [10.7, 1.7], [10.0, 1.4], [10.1, 1.1], [10.3, 1.3], [10.3, 1.7], [10.6, 1.9], [10.5, 1.6]]],
+  adipP: ['Masa adiposa Kerr (%)', [[22.6, 2.9], [21.5, 2.8], [20.2, 2.6], [20.3, 2.1], [20.9, 2.4], [20.7, 3.0], [20.9, 2.8], [21.0, 2.7]]],
+  adipK: ['Masa adiposa Kerr (kg)', [[18.9, 2.8], [17.5, 2.6], [14.9, 2.3], [15.3, 1.9], [15.6, 2.3], [14.9, 2.9], [16.5, 3.2], [16.3, 2.9]]],
+  muscP: ['Masa muscular Kerr (%)', [[49.5, 2.5], [49.9, 2.3], [50.9, 2.1], [50.6, 1.9], [50.1, 2.1], [50.0, 2.3], [50.4, 2.3], [50.2, 2.2]]],
+  muscK: ['Masa muscular Kerr (kg)', [[41.5, 3.6], [40.5, 3.2], [37.5, 3.3], [38.2, 2.9], [37.3, 3.4], [35.8, 4.3], [39.5, 3.5], [38.7, 3.8]]],
+  imo: ['Índice músculo/óseo', [[4.40, .44], [4.32, .42], [4.42, .37], [4.28, .32], [4.30, .42], [4.24, .33], [4.37, .36], [4.34, .40]]],
+  endo: ['Endomorfia', [[2.6, .7], [2.4, .7], [2.1, .6], [2.1, .5], [2.2, .6], [2.2, .7], [2.3, .8], [2.3, .7]]],
+  meso: ['Mesomorfia', [[5.2, .8], [5.3, .7], [5.4, .8], [5.4, .8], [5.3, .8], [5.5, 1.0], [5.5, .8], [5.4, .8]]],
+  ecto: ['Ectomorfia', [[2.5, .6], [2.4, .6], [2.1, .6], [2.2, .7], [2.2, .7], [2.0, .8], [2.0, .7], [2.2, .7]]]
+};
+/* Somatotipos medios de deportistas australianos (Withers et al., 1986/1987; material ISAK 1) */
+const AUS = {
+  F: [['Básquetbol', 3.7, 4.0, 2.9], ['Hockey', 3.7, 4.5, 2.2], ['Cestobol', 3.0, 3.8, 3.3], ['Fútbol', 4.2, 4.6, 2.2], ['Sóftbol', 3.8, 4.3, 2.7], ['Squash', 3.4, 4.0, 2.8], ['Voleibol', 3.0, 3.5, 3.5], ['Bádminton', 4.1, 4.4, 2.5], ['Lacrosse', 4.1, 4.5, 2.4], ['Críquet', 4.9, 4.4, 2.0]],
+  M: [['Fútbol australiano', 2.1, 5.7, 2.5], ['Básquetbol', 2.1, 4.5, 3.5], ['Gimnasia', 1.9, 6.1, 2.5], ['Hockey', 2.4, 5.4, 2.6], ['Vallas', 1.8, 4.1, 3.9], ['Powerlifting', 2.7, 7.9, 0.6], ['Remo pesado', 2.0, 5.2, 3.0], ['Rugby', 2.7, 6.0, 2.0], ['Fondo', 1.8, 4.4, 3.7], ['Squash', 2.5, 5.2, 2.8]]
+};
+
+/* ---------- Construcción de la proforma -------------------------------- */
+function construir() {
+  $('#proforma').innerHTML = GRUPOS.map(g => `
+    <section class="grupo" id="g-${g.id}">
+      <h3>${g.titulo}</h3>
+      <table class="tomas">
+        <thead><tr><th class="var">Variable</th><th>Toma 1</th><th>Toma 2</th><th>Toma 3</th><th>Valor final</th></tr></thead>
+        <tbody>${g.vars.map(v => `
+          <tr id="r-${v[0]}">
+            <td class="var"><span class="vn">${v[1]}</span> <span class="u">${v[2]}</span><small>${v[4]}</small></td>
+            ${[1, 2, 3].map(i => `<td><input id="${v[0]}_${i}" data-v="${v[0]}" inputmode="decimal" autocomplete="off" aria-label="${v[1]}, toma ${i}"></td>`).join('')}
+            <td class="fin"><output id="f-${v[0]}">—</output><span class="est" id="e-${v[0]}"></span></td>
+          </tr>`).join('')}</tbody>
+      </table>
+    </section>`).join('');
+  $('#refpos').innerHTML = POS.map((p, i) => `<option value="${i}">${p}</option>`).join('');
+}
+
+/* ---------- Estado ------------------------------------------------------ */
+const CLAVE = 'isak-proforma-v1';
+function leerFormulario() {
+  const st = { campos: {}, tomas: {} };
+  CAMPOS.forEach(c => { const el = document.getElementById(c); if (el) st.campos[c] = el.value; });
+  TODAS.forEach(v => { st.tomas[v.id] = [1, 2, 3].map(i => document.getElementById(`${v.id}_${i}`).value); });
+  return st;
+}
+function escribirFormulario(st) {
+  CAMPOS.forEach(c => { const el = document.getElementById(c); if (el) el.value = st.campos?.[c] ?? (el.tagName === 'SELECT' ? el.options[0].value : ''); });
+  TODAS.forEach(v => [1, 2, 3].forEach(i => { document.getElementById(`${v.id}_${i}`).value = st.tomas?.[v.id]?.[i - 1] ?? ''; }));
+  if (!st.campos?.fecha) $('#fecha').value = hoy();
+  calcular();
+}
+function hoy() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+function guardarLocal() { try { localStorage.setItem(CLAVE, JSON.stringify(leerFormulario())); } catch (e) { } }
+
+function edadDecimal(nac, fecha) {
+  if (!nac || !fecha) return null;
+  const [a, m, d] = nac.split('-').map(Number), [b, n, e] = fecha.split('-').map(Number);
+  const t1 = Date.UTC(a, m - 1, d), t2 = Date.UTC(b, n - 1, e);
+  return t2 > t1 ? (t2 - t1) / (365.25 * 864e5) : null;
+}
+
+/* ---------- Cálculo principal ------------------------------------------ */
+let ultimo = null;
+function calcular() {
+  const st = leerFormulario(), c = st.campos;
+  const d = {}, avisos = [];
+  TODAS.forEach(v => {
+    const r = ISAK.valorFinal(st.tomas[v.id].map(num), v.tipo);
+    d[v.id] = r.valor;
+    $(`#f-${v.id}`).textContent = fmt(r.valor, v.tipo === 'pliegue' ? 1 : (v.id === 'masa' ? 2 : 1));
+    const e = $(`#e-${v.id}`), row = $(`#r-${v.id}`);
+    row.classList.toggle('alerta', r.estado === 'falta3');
+    e.textContent = { falta2: 'falta 2.ª toma', falta3: `dif. ${fmt(r.dif * 100, 1)} % > ${r.tol * 100} %: tome 3.ª`, ok: 'media de 2', ok3: 'mediana de 3' }[r.estado] || '';
+    if (r.estado === 'falta3') avisos.push(`${v.nombre}: diferencia entre tomas de ${fmt(r.dif * 100, 1)} % (tolerancia ISAK ${r.tol * 100} %). Realice una tercera toma.`);
+  });
+  const edadCalc = edadDecimal(c.nacimiento, c.fecha);
+  if (edadCalc != null) $('#edad').placeholder = fmt(edadCalc, 1);
+  const edad = num(c.edad) ?? edadCalc;
+  const sexo = c.sexo || null;
+
+  const R = { d, sexo, edad, avisos, campos: c };
+  R.imc = ISAK.imc(d.masa, d.talla);
+  R.ict = ISAK.ratio(d.cintura, d.talla);
+  R.icc = ISAK.ratio(d.cintura, d.cadera);
+  R.s6 = ISAK.suma(d, ISAK.S6);
+  R.s8 = ISAK.suma(d, ISAK.S8);
+  R.cormico = d.tallaSentado && d.talla ? d.tallaSentado / d.talla * 100 : null;
+  R.grasa = ISAK.porcentajesGrasa(d, sexo, edad, c.conversion);
+  R.grasaSel = R.grasa.find(g => g.id === c.ecuacion) || R.grasa[0];
+  R.soma = ISAK.somatotipo(d);
+  R.pc = ISAK.perimetrosCorregidos(d);
+  R.pcMusloSup = d.musloSup && d.muslo ? d.musloSup - Math.PI * d.muslo / 10 : null;
+  R.kerr = ISAK.kerr(d, sexo, edad);
+  R.c4 = ISAK.cuatroComponentes(d, sexo, R.grasaSel.G);
+  R.martin = ISAK.martin(d, sexo);
+  R.lee = ISAK.lee(d, sexo, edad, c.etnia);
+  ultimo = R;
+  resumen(R); informe(R); dibujar();
+  guardarLocal();
+}
+
+/* ---------- Panel de resumen ------------------------------------------- */
+function resumen(R) {
+  const s = R.soma, k = R.kerr;
+  $('#rs-soma').innerHTML = s.categoria
+    ? `<b>${fmt(s.endo)}</b><i>–</i><b>${fmt(s.meso)}</b><i>–</i><b>${fmt(s.ecto)}</b>`
+    : '<span class="vacio">Faltan datos</span>';
+  $('#rs-cat').textContent = s.categoria ? `${s.categoria} · X ${fmt(s.X)} · Y ${fmt(s.Y)}` : 'Endo: tríceps, subescapular, supraespinal, talla · Meso: húmero, fémur, brazo flex., pantorrilla · Ecto: talla y masa';
+  const kpis = [
+    ['Σ6 pliegues', fmt(R.s6), 'mm'], ['Σ8 pliegues', fmt(R.s8), 'mm'],
+    ['% grasa', fmt(R.grasaSel.G), '%', R.grasaSel.nombre.split(' (')[0]],
+    ['IMC', fmt(R.imc), 'kg/m²'], ['Cintura/talla', fmt(R.ict, 2), ''], ['Músculo/óseo', fmt(k.indiceMO, 2), 'Kerr']
+  ];
+  $('#rs-kpi').innerHTML = kpis.map(x => `<div><span>${x[0]}</span><strong>${x[1]}<em>${x[2]}</em></strong>${x[3] ? `<small>${x[3]}</small>` : ''}</div>`).join('');
+  const masas = [['Adiposa', k.adiposa, 'var(--c1)'], ['Muscular', k.muscular, 'var(--c2)'], ['Ósea', k.osea, 'var(--c3)'], ['Residual', k.residual, 'var(--c4)'], ['Piel', k.piel, 'var(--c5)']];
+  if (k.estimada) {
+    $('#rs-kerr').innerHTML = `<div class="barra">${masas.map(m => `<span style="width:${m[1] / k.estimada * 100}%;background:${m[2]}" title="${m[0]}"></span>`).join('')}</div>
+      <ul class="ley">${masas.map(m => `<li><i style="background:${m[2]}"></i>${m[0]} <b>${fmt(m[1])} kg</b> ${fmt(m[1] / R.d.masa * 100)} %</li>`).join('')}</ul>
+      <p class="mini">Masa estimada ${fmt(k.estimada)} kg · diferencia ${fmt(k.difPct)} % respecto a la masa medida</p>`;
+  } else $('#rs-kerr').innerHTML = `<p class="mini vacio">Fraccionamiento de Kerr pendiente: ${esc(k.faltan.join('; '))}.</p>`;
+  $('#rs-avisos').innerHTML = R.avisos.length ? `<p class="aviso">${R.avisos.length} variable(s) superan la tolerancia entre tomas.</p>` : '';
+}
+
+/* ---------- Somatocarta (Carter & Heath, 1990) ------------------------- */
+const svg = $('#somatocarta');
+function dibujar() {
+  if (!svg || !ultimo) return;
+  const W = svg.clientWidth || 360, H = svg.clientHeight || 340;
+  // Escala Y = escala X / √3, como en la somatocarta original (triángulo equilátero)
+  const u = Math.min(W / 19, H / (27 / Math.sqrt(3)));
+  const cx = W / 2, cy = H / 2 + 3 * u / Math.sqrt(3);
+  const P = (x, y) => [cx + x * u, cy - y * u / Math.sqrt(3)];
+  const [ax, ay] = P(-6, -6), [bx, by] = P(0, 12), [ccx, ccy] = P(6, -6), r = 12 * u;
+  let g = '';
+  for (let x = -8; x <= 8; x += 2) { const [px] = P(x, 0); g += `<line x1="${px}" y1="${P(0, 15)[1]}" x2="${px}" y2="${P(0, -9)[1]}" class="rej"/>`; }
+  for (let y = -8; y <= 14; y += 2) { const [, py] = P(0, y); g += `<line x1="${P(-9, 0)[0]}" y1="${py}" x2="${P(9, 0)[0]}" y2="${py}" class="rej"/>`; }
+  const [ox, oy] = P(0, 0);
+  g += `<path d="M${ax} ${ay} A${r} ${r} 0 0 1 ${bx} ${by} A${r} ${r} 0 0 1 ${ccx} ${ccy} A${r} ${r} 0 0 1 ${ax} ${ay}Z" class="contorno"/>`;
+  g += `<line x1="${ox}" y1="${oy}" x2="${bx}" y2="${by}" class="eje"/><line x1="${ox}" y1="${oy}" x2="${ax}" y2="${ay}" class="eje"/><line x1="${ox}" y1="${oy}" x2="${ccx}" y2="${ccy}" class="eje"/>`;
+  const peq = W < 420;
+  g += `<text x="${bx}" y="${by - 8}" text-anchor="middle" class="et">${peq ? 'MESO' : 'MESOMORFIA'}</text>
+        <text x="${ax + 4}" y="${ay + 18}" text-anchor="start" class="et">${peq ? 'ENDO' : 'ENDOMORFIA'}</text>
+        <text x="${ccx - 4}" y="${ccy + 18}" text-anchor="end" class="et">${peq ? 'ECTO' : 'ECTOMORFIA'}</text>`;
+  if (!peq) {
+    for (let x = -8; x <= 8; x += 4) { const [px] = P(x, -9); g += `<text x="${px}" y="${H - 4}" text-anchor="middle" class="tick">${x}</text>`; }
+    for (let y = -8; y <= 12; y += 4) { const [, py] = P(0, y); g += `<text x="4" y="${py + 4}" class="tick">${y}</text>`; }
+  }
+  // Referencias
+  const refs = refsSomatocarta();
+  refs.forEach(rf => { const [px, py] = P(rf.X, rf.Y); g += `<circle cx="${px}" cy="${py}" r="4" class="ref"><title>${esc(rf.n)}: ${fmt(rf.e)}–${fmt(rf.m)}–${fmt(rf.c)}</title></circle>`; if (!peq) g += `<text x="${px + 6}" y="${py + 3}" class="refet">${esc(rf.n)}</text>`; });
+  const s = ultimo.soma;
+  if (s.categoria) { const [px, py] = P(s.X, s.Y); g += `<circle cx="${px}" cy="${py}" r="9" class="halo"/><circle cx="${px}" cy="${py}" r="5.5" class="suj"><title>Evaluado: ${fmt(s.endo)}–${fmt(s.meso)}–${fmt(s.ecto)}</title></circle>`; }
+  svg.innerHTML = g;
+}
+function refsSomatocarta() {
+  const ref = $('#referencia').value, out = [];
+  const mk = (n, e, m, c) => ({ n, e, m, c, X: c - e, Y: 2 * m - e - c });
+  if (ref === 'futref') POS.forEach((p, i) => out.push(mk(i === 7 ? 'FUTREF total' : p, FUT.endo[1][i][0], FUT.meso[1][i][0], FUT.ecto[1][i][0])));
+  if (ref === 'ausM') AUS.M.forEach(a => out.push(mk(...a)));
+  if (ref === 'ausF') AUS.F.forEach(a => out.push(mk(...a)));
+  return out;
+}
+const ro = new ResizeObserver(dibujar); ro.observe(svg);
+
+/* ---------- Informe completo ------------------------------------------- */
+function fila(...celdas) { const L = celdas.length; return `<tr>${celdas.map((x, i) => `<td${i && (L < 3 || i < L - 1) ? ' class="n"' : ''}>${x}</td>`).join('')}</tr>`; }
+function informe(R) {
+  const d = R.d, c = R.campos, k = R.kerr, s = R.soma;
+  const sx = { M: 'Masculino', F: 'Femenino' }[R.sexo] || '—';
+  let h = `<div class="cab-inf">
+    <div><span>Evaluado</span><b>${esc(c.nombre) || '—'}</b></div><div><span>Documento</span><b>${esc(c.documento) || '—'}</b></div>
+    <div><span>Sexo</span><b>${sx}</b></div><div><span>Edad</span><b>${R.edad != null ? fmt(R.edad, 1) + ' años' : '—'}</b></div>
+    <div><span>Deporte · posición</span><b>${esc([c.deporte, c.posicion].filter(Boolean).join(' · ')) || '—'}</b></div>
+    <div><span>Fecha de evaluación</span><b>${esc(c.fecha) || '—'}</b></div><div><span>Antropometrista</span><b>${esc(c.evaluador) || '—'}</b></div>
+  </div>`;
+  if (R.avisos.length) h += `<div class="aviso"><b>Control de calidad (protocolo ISAK):</b><ul>${R.avisos.map(a => `<li>${esc(a)}</li>`).join('')}</ul></div>`;
+
+  // 1. Índices
+  h += `<h3>1. Índices y sumatorias</h3><table class="res stack"><thead><tr><th>Índice</th><th>Valor</th><th>Interpretación / referencia</th></tr></thead><tbody>
+    ${fila('IMC = masa / talla² (kg/m²)', fmt(R.imc), `${ISAK.clasificaIMC(R.imc)} <span class="ref-c">OMS; tabla del material ISAK 1. No discrimina masa adiposa de masa magra.</span>`)}
+    ${fila('Σ6 pliegues (tríceps, subescapular, supraespinal, abdominal, muslo frontal, pantorrilla medial)', fmt(R.s6) + ' mm', '<span class="ref-c">Suma “olímpica” (Ross &amp; Kerr; Robson 1982). Indicador preferido para seguimiento intraindividual.</span>')}
+    ${fila('Σ8 pliegues (Σ6 + bíceps + cresta ilíaca)', fmt(R.s8) + ' mm', '<span class="ref-c">Perfil restringido ISAK.</span>')}
+    ${fila('Índice cintura/talla', fmt(R.ict, 2), R.ict == null ? '' : `${R.ict >= 0.5 ? 'Riesgo cardiometabólico aumentado' : 'Por debajo del punto de corte'} <span class="ref-c">Corte 0,50 (Ashwell &amp; Gibson, 2016). Cintura mínima ISAK.</span>`)}
+    ${fila('Índice cintura/cadera', fmt(R.icc, 2), R.icc == null ? '' : `${(R.sexo === 'M' ? R.icc > 0.95 : R.icc > 0.85) ? 'Por encima del corte de riesgo' : 'Por debajo del corte de riesgo'} <span class="ref-c">Corte &gt; 0,95 ♂ / &gt; 0,85 ♀ (material ISAK 1). Varía según el sitio de cintura.</span>`)}
+    ${fila('Índice córmico = talla sentado / talla × 100', fmt(R.cormico), '<span class="ref-c">Proporción tronco/miembros inferiores.</span>')}
+    ${fila('Índice ponderal recíproco = talla / ∛masa', fmt(s.IPR, 2), '<span class="ref-c">Base de la ectomorfia.</span>')}
+  </tbody></table>`;
+
+  // 2. % grasa
+  h += `<h3>2. Porcentaje de grasa (modelo molecular, 2 componentes)</h3>
+    <p class="nota">Conversión densidad → % grasa: ${c.conversion === 'brozek' ? 'Brozek et al. (1963): %G = (4,57/D − 4,142) × 100' : 'Siri (1961): %G = (4,95/D − 4,50) × 100'}. Las ecuaciones son específicas de población; elija la que corresponda al evaluado.</p>
+    <table class="res stack"><thead><tr><th>Ecuación</th><th>Sitios</th><th>Densidad (g/cm³)</th><th>% grasa</th><th>Masa grasa (kg)</th></tr></thead><tbody>
+    ${R.grasa.map(g => `<tr class="${g.id === R.grasaSel.id ? 'sel' : ''}"><td><b>${g.nombre}</b><span class="ref-c">${g.poblacion}${g.nota ? '. ' + g.nota : ''}</span></td><td>${g.sitios}</td><td class="n">${fmt(g.D, 4)}</td><td class="n">${fmt(g.G)}</td><td class="n">${g.G != null && d.masa ? fmt(d.masa * g.G / 100) : '—'}</td></tr>`).join('')}
+    </tbody></table>
+    <p class="nota">Ecuación seleccionada: <b>${R.grasaSel.nombre}</b> → ${fmt(R.grasaSel.G)} %${R.grasaSel.G != null ? ` · ${ISAK.clasificaGrasa(R.grasaSel.G, R.sexo)} (Tabla 4 del material ISAK 1: ${R.sexo === 'F' ? '8 / 14 / 23 / 32 %' : '5 / 15 / 25 %'})` : ''}.</p>`;
+
+  // 3. Somatotipo
+  h += `<h3>3. Somatotipo antropométrico de Heath-Carter</h3>
+    <table class="res stack"><thead><tr><th>Componente</th><th>Valor</th><th>Fórmula (Carter &amp; Heath, 1990, p. 374)</th></tr></thead><tbody>
+    ${fila('Endomorfia', fmt(s.endo), `−0,7182 + 0,1451·X − 0,00068·X² + 0,0000014·X³; X = Σ(tríceps, subescapular, supraespinal) × 170,18/talla = ${fmt(s.sum3corr)} mm`)}
+    ${fila('Mesomorfia', fmt(s.meso), `0,858·húmero + 0,601·fémur + 0,188·brazo flex. corr. (${fmt(s.brazoFlexCorr)}) + 0,161·pantorrilla corr. (${fmt(s.pantCorrHC)}) − 0,131·talla + 4,5; perímetro corregido = perímetro − pliegue/10`)}
+    ${fila('Ectomorfia', fmt(s.ecto), `IPR = ${fmt(s.IPR, 2)}. IPR ≥ 40,75: 0,732·IPR − 28,58; 38,25 &lt; IPR &lt; 40,75: 0,463·IPR − 17,63; IPR ≤ 38,25: 0,1`)}
+    ${fila('Coordenadas en la somatocarta', `X ${fmt(s.X)} · Y ${fmt(s.Y)}`, 'X = ecto − endo; Y = 2·meso − (endo + ecto)')}
+    ${fila('Categoría', s.categoria || '—', 'Trece categorías de la somatocarta (Carter &amp; Heath, 1990)')}
+    </tbody></table>`;
+
+  // 4. Kerr
+  h += `<h3>4. Fraccionamiento anatómico en cinco masas (Kerr, 1988; Ross &amp; Kerr, 1993)</h3>`;
+  if (k.estimada) {
+    const fm = (n, kg, z, f) => fila(n, fmt(kg) + ' kg', fmt(kg / d.masa * 100) + ' %', z == null ? '—' : fmt(z, 2), f);
+    h += `<table class="res stack"><thead><tr><th>Masa</th><th>kg</th><th>% masa medida</th><th>Z Phantom</th><th>Variables</th></tr></thead><tbody>
+      ${fm('Adiposa', k.adiposa, k.zAdiposa, 'Σ6 pliegues; P = 116,41, s = 34,79; masa = (Z·5,85 + 25,6)/(170,18/T)³')}
+      ${fm('Muscular', k.muscular, k.zMuscular, 'Perímetros corregidos de brazo relajado, muslo medio, pantorrilla y tórax + antebrazo; P = 207,21, s = 13,74; masa = (Z·5,4 + 24,5)/(170,18/T)³')}
+      ${fm('Ósea', k.osea, k.zOsea, `Cabeza (${fmt(k.oseaCabeza, 2)} kg: Z = (perímetro − 56)/1,44; Z·0,18 + 1,20) + cuerpo (${fmt(k.oseaCuerpo, 2)} kg: biacromial + biiliocrestal + 2·húmero + 2·fémur; P = 98,88, s = 5,33; (Z·1,34 + 6,70)/(170,18/T)³)`)}
+      ${fm('Residual', k.residual, k.zResidual, 'Tórax transverso + tórax AP + cintura corregida (abdominal), ajustado por talla sentado: P = 109,35, s = 7,08; (Z·1,24 + 6,10)/(89,92/TS)³')}
+      ${fm('Piel', k.piel, null, `Superficie corporal DuBois ${fmt(k.superficie, 2)} m² × grosor ${R.sexo === 'F' ? '1,96' : '2,07'} mm × 1,05 g/cm³`)}
+      </tbody><tfoot>${fila('<b>Masa estimada</b>', fmt(k.estimada) + ' kg', '100 %', '', `Diferencia con la masa medida: ${fmt(k.diferencia, 2)} kg (${fmt(k.difPct)} %). Kerr considera aceptable un error de ±5 %.`)}</tfoot></table>
+      <p class="nota">Índice músculo/óseo ${fmt(k.indiceMO, 2)} · índice adiposo/muscular ${fmt(k.indiceAM, 2)}. La masa adiposa anatómica incluye lípidos, agua, proteínas y electrolitos, por lo que es ≈ 10 puntos mayor que el % de grasa química (Holway et al., 2024).</p>`;
+  } else h += `<p class="nota vacio">Faltan datos para: ${esc(k.faltan.join('; '))}.</p>`;
+
+  // 5. 4 componentes
+  h += `<h3>5. Fraccionamiento en cuatro componentes (De Rose &amp; Guimarães, 1980)</h3>`;
+  if (R.c4) {
+    const q = R.c4, f4 = (n, v, fz) => fila(n, fmt(v) + ' kg', fmt(v / d.masa * 100) + ' %', fz);
+    h += `<table class="res stack"><thead><tr><th>Componente</th><th>kg</th><th>%</th><th>Método</th></tr></thead><tbody>
+      ${f4('Grasa', q.grasa, `% grasa de ${R.grasaSel.nombre}`)}
+      ${f4('Ósea', q.osea, 'Von Döbeln modificada por Rocha (1975): 3,02 × (talla² × biestiloideo × fémur × 400)^0,712, en metros')}
+      ${f4('Residual', q.residual, `Würch (1974): ${R.sexo === 'F' ? '20,9' : '24,1'} % de la masa corporal`)}
+      ${f4('Muscular', q.muscular, 'Por diferencia: masa − (grasa + ósea + residual)')}
+      </tbody></table>`;
+  } else h += '<p class="nota vacio">Requiere sexo, masa, talla, diámetros biestiloideo y de fémur, y un % de grasa calculable.</p>';
+
+  // 6. Masa muscular por ecuaciones y perímetros corregidos
+  h += `<h3>6. Masa muscular por ecuaciones y perímetros corregidos</h3>
+    <table class="res stack"><thead><tr><th>Estimación</th><th>Valor</th><th>Fórmula</th></tr></thead><tbody>
+    ${fila('Martin et al. (1990), varones', R.martin == null ? '—' : fmt(R.martin) + ' kg', 'MM (g) = talla × (0,0553·MCmuslo² + 0,0987·antebrazo² + 0,0331·MCpantorrilla²) − 2445')}
+    ${fila('Lee et al. (2000), músculo esquelético', R.lee == null ? '—' : fmt(R.lee) + ' kg', 'MME = talla(m) × (0,00744·PCbrazo² + 0,00088·PCmuslo² + 0,00441·PCpantorrilla²) + 2,4·sexo − 0,048·edad + etnia + 7,8')}
+    ${fila('Brazo relajado corregido', fmt(R.pc.brazo) + ' cm', 'Perímetro − π × pliegue tríceps (cm)')}
+    ${fila('Muslo medio corregido', fmt(R.pc.muslo) + ' cm', 'Perímetro − π × pliegue muslo frontal (cm)')}
+    ${fila('Muslo (1 cm glúteo) corregido', fmt(R.pcMusloSup) + ' cm', 'Usado en las tablas FUTREF')}
+    ${fila('Pantorrilla corregida', fmt(R.pc.pantorrilla) + ' cm', 'Perímetro − π × pliegue pantorrilla medial (cm)')}
+    ${fila('Tórax corregido', fmt(R.pc.torax) + ' cm', 'Perímetro − π × pliegue subescapular (cm)')}
+    </tbody></table>`;
+
+  // 7. FUTREF
+  const pi = Number($('#refpos').value || 7);
+  h += `<h3>7. Comparación con referencia de futbolistas de élite (FUTREF; Holway et al., 2024)</h3>`;
+  if (R.sexo === 'M') {
+    const val = { masa: d.masa, talla: d.talla, imc: R.imc, s6: R.s6, reilly: R.grasa.find(g => g.id === 'reilly').G,
+      adipP: k.adiposa && d.masa ? k.adiposa / d.masa * 100 : null, adipK: k.adiposa, muscP: k.muscular && d.masa ? k.muscular / d.masa * 100 : null, muscK: k.muscular,
+      imo: k.indiceMO, endo: s.endo, meso: s.meso, ecto: s.ecto };
+    h += `<p class="nota">Grupo de referencia: <b>${POS[pi]}</b> (n de la tabla original). Z = (valor − media)/DE.</p>
+    <table class="res"><thead><tr><th>Variable</th><th>Evaluado</th><th>Media ± DE</th><th>Z</th></tr></thead><tbody>
+    ${Object.entries(FUT).map(([kk, [n, arr]]) => { const [m, sd] = arr[pi], v = val[kk], z = v == null ? null : (v - m) / sd;
+      return `<tr><td>${n}</td><td class="n">${fmt(v, kk === 'imo' ? 2 : 1)}</td><td class="n">${fmt(m, kk === 'imo' ? 2 : 1)} ± ${fmt(sd, kk === 'imo' ? 2 : 1)}</td><td class="n z ${z != null && Math.abs(z) >= 2 ? 'fuera' : ''}">${fmt(z, 2)}</td></tr>`; }).join('')}
+    </tbody></table>`;
+    if (s.categoria) {
+      const e = FUT.endo[1][pi][0], m = FUT.meso[1][pi][0], cc = FUT.ecto[1][pi][0];
+      h += `<p class="nota">Distancia de dispersión del somatotipo (SDD) respecto a la media del grupo: <b>${fmt(ISAK.sdd(s.X, s.Y, cc - e, 2 * m - e - cc), 2)}</b> (SDD ≥ 2 sugiere diferencia significativa; Carter &amp; Heath, 1990). Distancia actitudinal (SAD): <b>${fmt(ISAK.sad([s.endo, s.meso, s.ecto], [e, m, cc]), 2)}</b> unidades.</p>`;
+    }
+  } else h += '<p class="nota vacio">La referencia FUTREF corresponde a futbolistas varones; se muestra solo si el sexo es masculino.</p>';
+
+  // Mediciones finales (para impresión)
+  h += `<h3>Anexo: valores finales de la proforma</h3><div class="anexo">${GRUPOS.map(g => `<table class="res mini-t"><thead><tr><th>${g.titulo}</th><th>Final</th></tr></thead><tbody>${g.vars.map(v => `<tr><td>${v[1]}</td><td class="n">${fmt(d[v[0]], v[3] === 'pliegue' ? 1 : 1)} ${d[v[0]] != null ? v[2] : ''}</td></tr>`).join('')}</tbody></table>`).join('')}</div>`;
+  if (c.notas) h += `<p class="nota"><b>Observaciones:</b> ${esc(c.notas)}</p>`;
+  $('#informe').innerHTML = h;
+}
+
+/* ---------- Exportar / importar ---------------------------------------- */
+function msg(t) { const m = $('#msg'); m.textContent = t; m.hidden = false; clearTimeout(msg.t); msg.t = setTimeout(() => m.hidden = true, 5000); }
+function descargar(nombre, texto, tipo) {
+  try {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([texto], { type: tipo }));
+    a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
+    msg(`Descarga iniciada: ${nombre}. Si no aparece, use “Copiar”.`);
+  } catch (e) { msg('Este visor no permite descargas; use “Copiar”.'); }
+}
+function nombreArchivo(ext) { const c = leerFormulario().campos; return `ISAK_${(c.nombre || 'evaluado').replace(/[^\wáéíóúñÁÉÍÓÚÑ-]+/g, '_')}_${c.fecha || hoy()}.${ext}`; }
+function csv() {
+  const st = leerFormulario(), R = ultimo, q = x => `"${String(x ?? '').replace(/"/g, '""')}"`;
+  const L = [['Campo', 'Valor'].map(q).join(';')];
+  CAMPOS.forEach(c => L.push([c, st.campos[c]].map(q).join(';')));
+  L.push(''); L.push(['Variable', 'Unidad', 'Toma 1', 'Toma 2', 'Toma 3', 'Final'].map(q).join(';'));
+  TODAS.forEach(v => L.push([v.nombre, v.u, ...st.tomas[v.id], R.d[v.id] == null ? '' : R.d[v.id].toFixed(2)].map(q).join(';')));
+  L.push(''); L.push(['Resultado', 'Valor'].map(q).join(';'));
+  const r2 = x => x == null ? '' : x.toFixed(3);
+  [['IMC', R.imc], ['Sigma6', R.s6], ['Sigma8', R.s8], ['Cintura/talla', R.ict], ['Cintura/cadera', R.icc], ['Endomorfia', R.soma.endo], ['Mesomorfia', R.soma.meso], ['Ectomorfia', R.soma.ecto], ['Somatocarta X', R.soma.X], ['Somatocarta Y', R.soma.Y],
+    ...R.grasa.map(g => ['% grasa ' + g.nombre, g.G]), ['Kerr adiposa kg', R.kerr.adiposa], ['Kerr muscular kg', R.kerr.muscular], ['Kerr osea kg', R.kerr.osea], ['Kerr residual kg', R.kerr.residual], ['Kerr piel kg', R.kerr.piel], ['Kerr diferencia %', R.kerr.difPct], ['Indice musculo/oseo', R.kerr.indiceMO], ['Martin kg', R.martin], ['Lee kg', R.lee]]
+    .forEach(([n, v]) => L.push([n, r2(v)].map(q).join(';')));
+  return '﻿' + L.join('\n');
+}
+async function copiar(t, que) { try { await navigator.clipboard.writeText(t); msg(`${que} copiado al portapapeles.`); } catch (e) { msg('No se pudo copiar en este visor.'); } }
+
+/* ---------- Ejemplo ------------------------------------------------------ */
+const EJEMPLO = { campos: { nombre: 'Jugador de ejemplo', documento: '', sexo: 'M', nacimiento: '2001-03-14', fecha: '', edad: '', deporte: 'Fútbol', posicion: 'Mediocampista', evaluador: '', etnia: '', ecuacion: 'reilly', conversion: 'siri', referencia: 'futref', notas: '' },
+  tomas: { masa: ['74.6', '74.6'], talla: ['177.2', '177.4'], tallaSentado: ['92.8', '92.9'], envergadura: ['', ''],
+    triceps: ['7.6', '7.8'], subescapular: ['8.4', '8.8'], biceps: ['3.8', '3.9'], crestaIliaca: ['10.2', '10.6'], supraespinal: ['6.0', '6.4', '6.2'], abdominal: ['11.8', '12.2'], muslo: ['8.8', '9.0'], pantorrilla: ['5.4', '5.6'],
+    cabeza: ['56.5', '56.6'], brazoRel: ['29.8', '29.9'], brazoFlex: ['32.4', '32.5'], antebrazo: ['27.1', '27.2'], torax: ['96.8', '97.0'], cintura: ['79.4', '79.6'], cadera: ['96.6', '96.8'], musloSup: ['57.9', '58.1'], musloMedio: ['54.2', '54.4'], pantorrillaP: ['37.4', '37.5'],
+    biacromial: ['40.3', '40.4'], toraxT: ['29.0', '29.1'], toraxAP: ['20.2', '20.3'], biiliocrestal: ['28.1', '28.2'], humero: ['7.0', '7.0'], biestiloideo: ['5.7', '5.7'], femur: ['10.0', '10.1'] } };
+
+/* ---------- Eventos ------------------------------------------------------ */
+construir();
+let st0 = null; try { st0 = JSON.parse(localStorage.getItem(CLAVE)); } catch (e) { }
+escribirFormulario(st0 || { campos: {}, tomas: {} });
+document.addEventListener('input', e => { if (e.target.closest('form')) calcular(); });
+document.addEventListener('change', e => { if (e.target.closest('form')) calcular(); });
+$('#refpos').addEventListener('change', calcular);
+$('#referencia').addEventListener('change', dibujar);
+$('#datos').addEventListener('submit', e => e.preventDefault());
+// Enter salta a la siguiente casilla (flujo de anotación)
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || !e.target.matches('.tomas input')) return;
+  e.preventDefault();
+  const ins = [...document.querySelectorAll('.tomas input')]; const i = ins.indexOf(e.target);
+  // recorre Toma 1 → Toma 2 de la misma variable, luego siguiente variable
+  const [id, t] = e.target.id.split('_');
+  const sig = t === '1' ? document.getElementById(`${id}_2`) : ins[ins.indexOf(document.getElementById(`${id}_1`)) + 3];
+  (sig || ins[i + 1])?.focus();
+});
+$('#b-ejemplo').onclick = () => { const e = structuredClone(EJEMPLO); e.campos.fecha = hoy(); escribirFormulario(e); msg('Datos de ejemplo cargados (jugador ficticio).'); };
+$('#b-nuevo').onclick = () => { if ($('#b-nuevo').dataset.c) { delete $('#b-nuevo').dataset.c; $('#b-nuevo').textContent = 'Nueva evaluación'; escribirFormulario({ campos: {}, tomas: {} }); msg('Proforma vacía.'); } else { $('#b-nuevo').dataset.c = 1; $('#b-nuevo').textContent = '¿Borrar todo? Confirmar'; setTimeout(() => { delete $('#b-nuevo').dataset.c; $('#b-nuevo').textContent = 'Nueva evaluación'; }, 4000); } };
+$('#b-json').onclick = () => descargar(nombreArchivo('json'), JSON.stringify(leerFormulario(), null, 2), 'application/json');
+$('#b-csv').onclick = () => descargar(nombreArchivo('csv'), csv(), 'text/csv;charset=utf-8');
+$('#b-copiar').onclick = () => copiar(csv().slice(1), 'CSV');
+$('#b-imprimir').onclick = () => { try { window.print(); } catch (e) { msg('Este visor no permite imprimir; ábralo en GitHub Pages.'); } };
+$('#f-abrir').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { escribirFormulario(JSON.parse(await f.text())); msg(`Evaluación cargada: ${f.name}`); } catch (er) { msg('El archivo no es una evaluación válida (.json).'); } e.target.value = ''; };
+}
+
+</script>
+</body>
+</html>
